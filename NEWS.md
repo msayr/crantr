@@ -1,5 +1,9 @@
 # crantr 0.2.1
 
+* Fixed `crant_updateids()` so root and supervoxel IDs resolved from stable
+  supervoxels or positions are written back to the correct rows. Previously,
+  temporary data-frame subsets discarded these updates and allowed the less
+  reliable old-root fallback to replace them.
 * New `crant_key_point()` returns a "good" annotation point on a neuron: the
   principal branch point of its L2 skeleton, with the neuron optionally
   rerooted onto its furthest endpoint first. Shares the dataset-agnostic

@@ -197,7 +197,8 @@ crant_updateids <- function(x,
       no.sp <- is.na(x[[supervoxel.column]])|x[[supervoxel.column]]=="0"
       if(sum(no.sp)){
         cat('determining missing supervoxel_ids ...\n')
-        x[no.sp,][[supervoxel.column]] <- unlist(unname(pbapply::pbsapply(x[no.sp,][[position.column]], function(row){
+        missing.sp <- which(no.sp)
+        x[[supervoxel.column]][missing.sp] <- unlist(unname(pbapply::pbsapply(x[[position.column]][missing.sp], function(row){
           tryCatch(crant_xyz2id(row,rawcoords = TRUE, root = FALSE, ...), error = function(e) NA)
         })))
       }
@@ -221,41 +222,44 @@ crant_updateids <- function(x,
     # update based on supervoxels
     if(supervoxel.column%in%colnames(x)){
       cat('updating root_ids with a supervoxel_id...\n')
-      update <- unlist(unname(pbapply::pbsapply(x[old,][[supervoxel.column]], crant_rootid, ...)))
+      old.rows <- which(old)
+      update <- unlist(unname(pbapply::pbsapply(x[[supervoxel.column]][old.rows], crant_rootid, ...)))
       bad <- is.na(update)|update=="0"
-      update <- update[!bad]
-      if(length(update)) x[old,][[root.column]][!bad] <- update
-      old[old][!bad] <- TRUE
+      good.rows <- old.rows[!bad]
+      if(length(good.rows)) x[[root.column]][good.rows] <- update[!bad]
+      old[good.rows] <- FALSE
     }
     old[is.na(old)] <- TRUE
 
     # update based on position
-    if(any(c("position","pt_position")%in%colnames(x)) && sum(old)){
+    if(position.column %in% colnames(x) && sum(old)){
       cat('updating root_ids with a position ...\n')
-      update <- unlist(unname(pbapply::pbsapply(x[old,][[position.column]], function(row){
+      old.rows <- which(old)
+      update <- unlist(unname(pbapply::pbsapply(x[[position.column]][old.rows], function(row){
         tryCatch(quiet_function(crant_xyz2id, row, rawcoords = TRUE, root = TRUE, ...),
                  error = function(e) NA)
       })))
       bad <- is.na(update)|update=="0"
-      update <- update[!bad]
-      if(length(update)) x[old,][[root.column]][!bad] <- update
-      old[!bad] <- FALSE
+      good.rows <- old.rows[!bad]
+      if(length(good.rows)) x[[root.column]][good.rows] <- update[!bad]
+      old[good.rows] <- FALSE
     }
     old[is.na(old)] <- TRUE
 
     # update based on root Ids
     if(root.column%in%colnames(x) && sum(old)){
       cat('updating root_ids without a supervoxel_id...\n')
-      rids <- x[old,][[root.column]]
+      old.rows <- which(old)
+      rids <- x[[root.column]][old.rows]
       # Skip NAs/invalid IDs — a single invalid ID triggers ngl_segments URL parsing
       valid <- !is.na(rids) & grepl("^\\d+$", rids)
       if (any(valid)) {
         update <- rep(NA_character_, length(rids))
         update[valid] <- crant_latestid(rids[valid], ...)
         bad <- is.na(update)|update=="0"
-        update <- update[!bad]
-        if(length(update)) x[old,][[root.column]][!bad] <- update
-        old[old][!bad] <- FALSE
+        good.rows <- old.rows[!bad]
+        if(length(good.rows)) x[[root.column]][good.rows] <- update[!bad]
+        old[good.rows] <- FALSE
       }
     }
     old[is.na(old)] <- FALSE
@@ -264,11 +268,12 @@ crant_updateids <- function(x,
     cat('updating root_ids directly ...\n')
     old <- !crant_islatest(x, ...)
     old[is.na(old)] <- TRUE
-    update <- crant_latestid(x[old], ...)
+    old.rows <- which(old)
+    update <- crant_latestid(x[old.rows], ...)
     bad <- is.na(update)|update=="0"
-    update <- update[!bad]
-    if(length(update)) x[old][!bad]  <- update
-    old[!bad] <- FALSE
+    good.rows <- old.rows[!bad]
+    if(length(good.rows)) x[good.rows] <- update[!bad]
+    old[good.rows] <- FALSE
   }
 
   # return
@@ -283,11 +288,12 @@ crant_updateids <- function(x,
 quiet_function <- function(func, ...) {
   suppressMessages(
     suppressWarnings(
-      capture.output(
-        func(...),
+      capture.output({
+        result <- func(...)
+      },
         file = nullfile()
       )
     )
   )
+  result
 }
-
